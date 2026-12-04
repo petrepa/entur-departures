@@ -149,6 +149,9 @@ and reloads, with a short vibration to confirm. Use it if the direction is ever
 wrong. The list header shows *Updating…* while it works. With no GPS fix at all,
 the list says `No GPS → Ski` and assumes the direction the journey was entered in.
 
+Left alone for a minute, with no button pressed, the app closes and the watch
+face is back. A new departure list from the phone does not count as a press.
+
 ## License
 
 [The Unlicense](LICENSE). This is public domain, so do whatever you like with it.

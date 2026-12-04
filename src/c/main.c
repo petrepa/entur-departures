@@ -77,6 +77,10 @@
 #define REQ_TIMEOUT_MS  5000
 #define REQ_MAX_TRIES   3
 
+// With no button pressed for this long the app closes, back to the watch face,
+// so a board checked on the platform is not still open (and stale) an hour later.
+#define IDLE_MS  (60 * 1000)
+
 // ============================================================================
 // GLOBAL STATE
 // ============================================================================
@@ -112,6 +116,31 @@ static MenuLayer      *s_main_menu;
 static Window         *s_detail_window;
 static StatusBarLayer *s_detail_status_bar;
 static MenuLayer      *s_detail_menu;
+
+// ============================================================================
+// IDLE CLOSE
+// ============================================================================
+
+static AppTimer *s_idle_timer;
+
+static void idle_timeout(void *data) {
+    s_idle_timer = NULL;
+    window_stack_pop_all(true);
+}
+
+// Called at launch and on every button press: the minute starts over. Replies
+// from the phone do not count, only the person does.
+static void idle_touch(void) {
+    if (!s_idle_timer || !app_timer_reschedule(s_idle_timer, IDLE_MS)) {
+        s_idle_timer = app_timer_register(IDLE_MS, idle_timeout, NULL);
+    }
+}
+
+// UP / DOWN in either menu.
+static void idle_selection_changed(MenuLayer *menu, MenuIndex new_index,
+                                   MenuIndex old_index, void *ctx) {
+    idle_touch();
+}
 
 // ============================================================================
 // PARSING (phone payload strings -> arrays)
@@ -477,11 +506,13 @@ static void detail_refresh(uint8_t kind) {
 
 // SELECT reloads the board — and is the way out of a failed load.
 static void detail_select(MenuLayer *menu, MenuIndex *cell_index, void *ctx) {
+    idle_touch();
     detail_refresh(REQ_RELOAD);
 }
 
 // Long-press SELECT also forces a new GPS fix, in case the direction is wrong.
 static void detail_select_long(MenuLayer *menu, MenuIndex *cell_index, void *ctx) {
+    idle_touch();
     vibes_short_pulse();
     detail_refresh(REQ_REFRESH);
 }
@@ -503,6 +534,7 @@ static void detail_window_load(Window *window) {
         .draw_row           = detail_draw_row,
         .select_click       = detail_select,
         .select_long_click  = detail_select_long,
+        .selection_changed  = idle_selection_changed,
     };
     // Left NULL in normal mode so the platform's own cell height is used.
     if (detail_is_big()) cbs.get_cell_height = detail_cell_height;
@@ -576,6 +608,7 @@ static void main_draw_row(GContext *ctx, const Layer *cell,
 }
 
 static void main_select(MenuLayer *menu, MenuIndex *cell_index, void *ctx) {
+    idle_touch();
     if (s_journey_count == 0) {
         s_menu_tries   = 0;
         s_menu_loading = true;
@@ -588,6 +621,7 @@ static void main_select(MenuLayer *menu, MenuIndex *cell_index, void *ctx) {
 
 // Long-press SELECT: new GPS fix, then a fresh list with corrected directions.
 static void main_select_long(MenuLayer *menu, MenuIndex *cell_index, void *ctx) {
+    idle_touch();
     vibes_short_pulse();
     s_menu_tries   = 0;
     s_menu_loading = true;
@@ -612,9 +646,15 @@ static void main_window_load(Window *window) {
         .draw_row          = main_draw_row,
         .select_click      = main_select,
         .select_long_click = main_select_long,
+        .selection_changed = idle_selection_changed,
     });
     menu_layer_set_click_config_onto_window(s_main_menu, window);
     layer_add_child(root, menu_layer_get_layer(s_main_menu));
+}
+
+// At launch, and on BACK from a board.
+static void main_window_appear(Window *window) {
+    idle_touch();
 }
 
 static void main_window_unload(Window *window) {
@@ -639,6 +679,7 @@ static void init(void) {
     s_main_window = window_create();
     window_set_window_handlers(s_main_window, (WindowHandlers) {
         .load   = main_window_load,
+        .appear = main_window_appear,
         .unload = main_window_unload,
     });
     window_stack_push(s_main_window, true);
