@@ -16,9 +16,12 @@
  *   0 = menu       : PAYLOAD = journeys, one per line "label\tdirection\tbig"
  *                    big = "1" when that journey should use the large,
  *                    glanceable departure board (readable while cycling).
- *   1 = departures : JOURNEY_INDEX + PAYLOAD = "header\nHH:MM\tLINE\tETA\tTRACK\tBIKE\n..."
+ *   1 = departures : JOURNEY_INDEX + PAYLOAD = "header\nHH:MM\tLINE\tETA\tTRACK\tBIKE\tOCC\n..."
  *                    BIKE = "1" when the train is easy to take a bike on
  *                    (step-free, roomy entrance) — drawn as a bike symbol.
+ *                    OCC = how full it is where you board, "0" (no data) or
+ *                    "1" (plenty of room) .. "4" (full) — drawn as a gauge,
+ *                    green to red.
  *   2 = error      : JOURNEY_INDEX + PAYLOAD = message
  * Protocol (watch -> phone), keyed by REQUEST:
  *   1 = send menu
@@ -100,6 +103,7 @@ static char s_dep_track[MAX_DEPARTURES][TRACK_LEN];             // "Spor 3 > 18"
 static char s_dep_row[MAX_DEPARTURES][TIME_LEN + LINE_LEN + 4]; // "HH:MM  R11"
 static char s_dep_sub[MAX_DEPARTURES][SUB_LEN];                 // "6 min · Spor 3"
 static bool s_dep_bike[MAX_DEPARTURES];                         // bike-friendly train
+static uint8_t s_dep_occ[MAX_DEPARTURES];                       // 0 = no data, 1..4 = empty..full
 static int  s_dep_count = 0;
 static char s_dep_header[HEADER_LEN];
 static char s_dep_error[ERR_LEN];
@@ -208,10 +212,10 @@ static void parse_departures(const char *payload) {
         nl = strchr(p, '\n');
         int line_len = nl ? (int)(nl - p) : (int)strlen(p);
 
-        // Split the row into up to 5 tab-separated fields:
-        //   time \t line \t eta \t track \t bike
-        const char *fs[5]; int fl[5];
-        int nf = split_fields(p, line_len, fs, fl, 5);
+        // Split the row into up to 6 tab-separated fields:
+        //   time \t line \t eta \t track \t bike \t occupancy
+        const char *fs[6]; int fl[6];
+        int nf = split_fields(p, line_len, fs, fl, 6);
 
         int i = s_dep_count;
         copy_field(s_dep_time[i], TIME_LEN, fs[0], fl[0]);
@@ -222,6 +226,8 @@ static void parse_departures(const char *payload) {
         if (nf > 2) copy_field(s_dep_eta[i],   ETA_LEN,   fs[2], fl[2]);
         if (nf > 3) copy_field(s_dep_track[i], TRACK_LEN, fs[3], fl[3]);
         s_dep_bike[i] = (nf > 4 && fl[4] > 0 && fs[4][0] == '1');
+        s_dep_occ[i]  = (nf > 5 && fl[5] > 0 && fs[5][0] >= '1' && fs[5][0] <= '4')
+                        ? (uint8_t)(fs[5][0] - '0') : 0;
 
         // Precompute title + subtitle so the draw callback stays cheap.
         if (s_dep_line[i][0]) {
@@ -423,6 +429,42 @@ static GColor cell_text_color(const Layer *cell) {
     return menu_cell_layer_is_highlighted(cell) ? GColorWhite : GColorBlack;
 }
 
+// How full the train is, as a gauge of OCC_SEGS blocks: one green block for
+// plenty of room up to four red ones for full. The count carries the level on
+// its own, so it still reads on the highlighted row and without colour. Every
+// block is outlined in the text colour, which keeps yellow visible on white.
+// The colours are the most saturated in the palette on purpose: the Time 2
+// panel mutes them, and yellow/orange in particular drift towards red.
+#define OCC_SEGS 4
+
+static GColor occ_color(int level, GColor fg) {
+    switch (level) {
+        case 1:  return COLOR_FALLBACK(GColorGreen, fg);
+        case 2:  return COLOR_FALLBACK(GColorYellow, fg);
+        case 3:  return COLOR_FALLBACK(GColorOrange, fg);
+        default: return COLOR_FALLBACK(GColorRed, fg);
+    }
+}
+
+// Width of the gauge for blocks `seg_w` wide.
+#define OCC_W(seg_w) (OCC_SEGS * (seg_w) + (OCC_SEGS - 1) * 2)
+
+// `o` is the top-left corner; blocks are seg_w x seg_h with a 2 px gap.
+static void draw_occupancy(GContext *ctx, GPoint o, int seg_w, int seg_h,
+                           int level, GColor fg) {
+    if (level < 1) return;
+    GColor c = occ_color(level, fg);
+    for (int k = 0; k < OCC_SEGS; k++) {
+        GRect r = GRect(o.x + k * (seg_w + 2), o.y, seg_w, seg_h);
+        if (k < level) {
+            graphics_context_set_fill_color(ctx, c);
+            graphics_fill_rect(ctx, r, 0, GCornerNone);
+        }
+        graphics_context_set_stroke_color(ctx, fg);
+        graphics_draw_rect(ctx, r);
+    }
+}
+
 // Large layout: the countdown fills the row, the track sits under it in bold,
 // and the clock time + line code drop to a small third line. Everything you
 // need to decide at a glance is in the top two lines.
@@ -446,10 +488,13 @@ static void detail_draw_big_row(GContext *ctx, const Layer *cell, int i) {
         GRect(4, b.origin.y + 34, b.size.w - 8, 32),
         GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
+    // Clock + line code are short, so the gauge sits at the right of this line.
     graphics_draw_text(ctx, s_dep_row[i],
         fonts_get_system_font(FONT_KEY_GOTHIC_18),
-        GRect(4, b.origin.y + 62, b.size.w - 8, 22),
+        GRect(4, b.origin.y + 62, b.size.w - 8 - (s_dep_occ[i] ? OCC_W(10) + 4 : 0), 22),
         GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+    draw_occupancy(ctx, GPoint(b.size.w - OCC_W(10) - 6, b.origin.y + 68),
+                   10, 14, s_dep_occ[i], fg);
 }
 
 static uint16_t detail_num_rows(MenuLayer *menu, uint16_t section, void *ctx) {
@@ -489,11 +534,17 @@ static void detail_draw_row(GContext *ctx, const Layer *cell,
         return;
     }
     menu_cell_basic_draw(ctx, cell, s_dep_row[i], s_dep_sub[i], NULL);
+    GRect b = layer_get_bounds(cell);
+    int right = b.size.w - 6;
     if (s_dep_bike[i]) {
-        GRect b = layer_get_bounds(cell);
-        draw_bike(ctx, GPoint(b.size.w - BIKE_W - 6, b.origin.y + 8), 2,
+        draw_bike(ctx, GPoint(right - BIKE_W, b.origin.y + 8), 2,
                   cell_text_color(cell));
+        right -= BIKE_W + 6;
     }
+    // On the title line, left of the bike: "HH:MM  LINE" is always short,
+    // while the subtitle with both tracks can run the full width.
+    draw_occupancy(ctx, GPoint(right - OCC_W(6), b.origin.y + 10),
+                   6, 12, s_dep_occ[i], cell_text_color(cell));
 }
 
 static void detail_refresh(uint8_t kind) {
