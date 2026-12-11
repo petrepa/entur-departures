@@ -89,6 +89,18 @@ module.exports = [
       },
       {
         "type": "input",
+        "messageKey": "PREFERRED_TRACKS",
+        "label": "Preferred tracks",
+        "description": "Tracks you'd rather use, per station, e.g. the ones you " +
+          "can reach from the street with a bike. Shown boxed on the board. " +
+          "Format \"Station: tracks\", several stations separated by \";\". " +
+          "Ranges work: \"Oslo S: 13-19; Ski: 1, 2\". The station is the name " +
+          "as shown on the board, or an NSR:StopPlace id.",
+        "defaultValue": "Oslo S: 13-19",
+        "attributes": { "limit": 200 }
+      },
+      {
+        "type": "input",
         "messageKey": "ET_CLIENT_NAME",
         "label": "Entur client name",
         "description": "Identifies the app to Entur (company-application).",

@@ -44,6 +44,7 @@
       "ET_CLIENT_NAME",
       "NUM_DEPARTURES",
       "BIKE_LINES",
+      "PREFERRED_TRACKS",
       "J1_LABEL",
       "J1_FROM",
       "J1_TO",
