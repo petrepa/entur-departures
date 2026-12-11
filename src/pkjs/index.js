@@ -73,7 +73,7 @@ var sentMenuDirs = null;  // origin id per journey in the last menu sent
 
 // Departure boards, keyed by journey index, kept as raw times so a cached entry
 // can be re-rendered with correct "x min" countdowns instead of going stale.
-var depCache = {};      // index -> { ts, dir, header, rows: [{iso, code, train, track}] }
+var depCache = {};      // index -> { ts, dir, header, rows: [{iso, code, train, track, occ}] }
 var depInflight = {};   // index -> true while a fetch is running
 var depWaiters = {};    // index -> [cb] waiting on the in-flight fetch
 var DEP_SERVE_STALE_MS = 180000;
@@ -85,6 +85,24 @@ function parseBikeLines(text) {
     if (t) set[t.toUpperCase()] = true;
   });
   return set;
+}
+
+// Entur's occupancyStatus (SIRI, forecast or live from the operator) folded
+// into the four colours the watch draws, 1 = plenty of room .. 4 = full.
+// 0 means no data, and the watch draws nothing. The SIRI Nordic profile
+// itself merges empty into manySeatsAvailable and crushed into standing.
+var OCCUPANCY_LEVEL = {
+  empty: 1,
+  manySeatsAvailable: 1,
+  fewSeatsAvailable: 2,
+  standingRoomOnly: 3,
+  crushedStandingRoomOnly: 4,
+  full: 4,
+  notAcceptingPassengers: 4
+};
+
+function occupancyLevel(status) {
+  return OCCUPANCY_LEVEL[status] || 0;
 }
 
 function isBikeFriendly(row) {
@@ -428,7 +446,8 @@ function renderBoard(entry, bike) {
   var lines = [entry.header];
   entry.rows.forEach(function (r) {
     lines.push(isoLocalHHMM(r.iso) + '\t' + r.code + '\t' + etaText(r.iso) +
-               '\t' + r.track + '\t' + (bike && isBikeFriendly(r) ? '1' : '0'));
+               '\t' + r.track + '\t' + (bike && isBikeFriendly(r) ? '1' : '0') +
+               '\t' + (r.occ || 0));
   });
   // Drop from the end rather than risk an oversized message being dropped
   // whole — a silently lost payload is indistinguishable from a hang.
@@ -471,7 +490,7 @@ function fetchDepartures(index, onDone) {
     '{trip(from:{place:"' + d.origin.id + '"} to:{place:"' + d.dest.id +
     '"} numTripPatterns:' + numDepartures + '){tripPatterns{' +
     'expectedStartTime legs{mode expectedStartTime line{publicCode} ' +
-    'serviceJourney{privateCode} ' +
+    'serviceJourney{privateCode} fromEstimatedCall{occupancyStatus} ' +
     'fromPlace{quay{publicCode}} toPlace{quay{publicCode}}}}}}';
 
   graphQL(q, function (data) {
@@ -510,7 +529,10 @@ function fetchDepartures(index, onDone) {
         iso: (leg && leg.expectedStartTime) || p.expectedStartTime,
         code: (leg && leg.line && leg.line.publicCode) || '',
         train: (leg && leg.serviceJourney && leg.serviceJourney.privateCode) || '',
-        track: track
+        track: track,
+        // How full the train is where you board it.
+        occ: occupancyLevel(leg && leg.fromEstimatedCall &&
+                            leg.fromEstimatedCall.occupancyStatus)
       });
     });
     depCache[index] = entry;
