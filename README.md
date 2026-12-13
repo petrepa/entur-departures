@@ -29,6 +29,9 @@ Built for **Pebble Time 2 (emery)**.
   on departures that are easy to roll a bike on and off: step-free doors and an
   open multi-purpose area rather than steps and a cramped vestibule. See
   [Bike-friendly trains](#bike-friendly-trains).
+- **How full the train is** — a small gauge on each departure, from one green
+  block (plenty of seats) to four red ones (full), straight from Entur's
+  occupancy data. See [Capacity](#capacity).
 - **Phone-configurable** via a Clay settings page — no rebuild to change journeys.
 
 ## How it works
@@ -136,6 +139,26 @@ RE20 is left out because a given departure could be either. If you learn which
 RE20 train numbers reliably run Type 74, add them by number (e.g. `R21, R22,
 R23, 105, 107`). The same list works for any other journey — put in whichever
 lines suit bikes there.
+
+## Capacity
+
+![capacity gauge](docs/screenshot-capacity.png) ![capacity gauge, big text](docs/screenshot-capacity-big.png)
+
+Each departure carries Entur's `occupancyStatus` for the stop you board at, which
+operators such as Vy fill from forecasts and live passenger counts. The watch
+folds it into four levels:
+
+| Gauge | Colour | Entur status |
+|---|---|---|
+| 1 block | green | `empty`, `manySeatsAvailable` (more than about half the seats free) |
+| 2 blocks | yellow | `fewSeatsAvailable` |
+| 3 blocks | orange | `standingRoomOnly` |
+| 4 blocks | red | `crushedStandingRoomOnly`, `full`, `notAcceptingPassengers` |
+
+Departures with `noData` show no gauge. The number of filled blocks carries the
+level on its own, so it also reads on the highlighted row. The colours are the
+most saturated ones in the palette, since the Time 2 screen mutes them. In big
+text mode the gauge sits next to the clock time on the third line.
 
 ## Navigation
 
