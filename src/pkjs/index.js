@@ -38,9 +38,16 @@ var DEFAULT_JOURNEYS = [
 // Type 73 with steps and a narrow bike room, so it is not marked by default.
 var DEFAULT_BIKE_LINES = 'R21, R22, R23';
 
+// Tracks you would rather use at a given station, e.g. the ones you can reach
+// from the street without going through the station building. At Oslo S that
+// is tracks 13-19, which matters with a bike. One entry per station,
+// "Station: tracks", separated by ";" or new lines.
+var DEFAULT_PREFERRED_TRACKS = 'Oslo S: 13-19';
+
 var etClientName = DEFAULT_CLIENT;
 var numDepartures = 5;
 var bikeLines = parseBikeLines(DEFAULT_BIKE_LINES);
+var preferredTracks = parsePreferredTracks(DEFAULT_PREFERRED_TRACKS);
 
 // Resolved journeys:
 //   [{ label, big, bike, a:{id,name,lat,lon}, b:{id,name,lat,lon} }]
@@ -103,6 +110,49 @@ var OCCUPANCY_LEVEL = {
 
 function occupancyLevel(status) {
   return OCCUPANCY_LEVEL[status] || 0;
+}
+
+// "Oslo S: 13-19, 2; Ski: 1" ->
+//   { 'oslo s': { '13': true, ..., '19': true, '2': true }, ski: { '1': true } }
+// Stations are matched by name (case-insensitive, the geocoder's ", city"
+// suffix ignored) or by NSR:StopPlace id. Tracks are quay codes, so letters
+// work too ("A, B"); a numeric range expands to every number in it.
+function parsePreferredTracks(text) {
+  var map = {};
+  ('' + (text || '')).split(/[;\n]+/).forEach(function (entry) {
+    var c = entry.lastIndexOf(':');
+    if (c <= 0) return;
+    var station = entry.substring(0, c).trim().toLowerCase();
+    if (!station) return;
+    var set = map[station] || {};
+    entry.substring(c + 1).split(/[\s,]+/).forEach(function (t) {
+      if (!t) return;
+      var m = /^(\d+)-(\d+)$/.exec(t);
+      if (m) {
+        var lo = +m[1], hi = +m[2];
+        for (var n = Math.min(lo, hi); n <= Math.max(lo, hi) && n - lo < 100; n++) {
+          set[String(n)] = true;
+        }
+      } else {
+        set[t.toUpperCase()] = true;
+      }
+    });
+    map[station] = set;
+  });
+  return map;
+}
+
+function isPreferredTrack(place, quay) {
+  if (!place || !quay) return false;
+  var set = preferredTracks[shortName(place.name || '').toLowerCase()] ||
+            preferredTracks[(place.id || '').toLowerCase()];
+  return !!(set && set[quay.toUpperCase()]);
+}
+
+// Preferred tracks go out in brackets, "Spor [13] > 2", which the watch draws
+// as an inverted box.
+function trackText(code, preferred) {
+  return preferred ? '[' + code + ']' : code;
 }
 
 function isBikeFriendly(row) {
@@ -340,6 +390,7 @@ function saveResolved() {
     localStorage.setItem('etClientName', etClientName);
     localStorage.setItem('numDepartures', String(numDepartures));
     localStorage.setItem('bikeLines', JSON.stringify(bikeLines));
+    localStorage.setItem('preferredTracks', JSON.stringify(preferredTracks));
   } catch (e) { /* ignore quota errors */ }
 }
 
@@ -353,6 +404,8 @@ function loadResolved() {
     if (n) numDepartures = parseInt(n, 10) || 5;
     var bl = localStorage.getItem('bikeLines');
     if (bl) bikeLines = JSON.parse(bl);
+    var pt = localStorage.getItem('preferredTracks');
+    if (pt) preferredTracks = JSON.parse(pt);
     var l = localStorage.getItem('lastLoc');
     if (l) lastLoc = JSON.parse(l);
     lastLocTs = parseInt(localStorage.getItem('lastLocTs'), 10) || 0;
@@ -522,8 +575,12 @@ function fetchDepartures(index, onDone) {
       var railish = leg && (leg.mode === 'rail' || leg.mode === 'metro');
       // "Spor 3 > 18": board at 3, arrive at 18. Knowing the arrival platform
       // is what lets you prefer one train over another.
-      var track = depQuay ? (railish ? 'Spor ' : 'Pl. ') + depQuay : '';
-      if (arrQuay) track = track ? track + ' > ' + arrQuay : 'Ank. ' + arrQuay;
+      // Only the journey's own two stops are looked up: a change of train
+      // halfway has quays this board does not show.
+      var depText = trackText(depQuay, isPreferredTrack(d.origin, depQuay));
+      var arrText = trackText(arrQuay, isPreferredTrack(d.dest, arrQuay));
+      var track = depQuay ? (railish ? 'Spor ' : 'Pl. ') + depText : '';
+      if (arrQuay) track = track ? track + ' > ' + arrText : 'Ank. ' + arrText;
 
       entry.rows.push({
         iso: (leg && leg.expectedStartTime) || p.expectedStartTime,
@@ -625,6 +682,9 @@ function applySettings(settings) {
   if (n >= 2 && n <= 10) numDepartures = n;
   // Present-but-empty clears the list; absent (older saved settings) keeps it.
   if (settings.BIKE_LINES != null) bikeLines = parseBikeLines(val(settings, 'BIKE_LINES'));
+  if (settings.PREFERRED_TRACKS != null) {
+    preferredTracks = parsePreferredTracks(val(settings, 'PREFERRED_TRACKS'));
+  }
 
   var raw = [];
   for (var i = 1; i <= 4; i++) {
