@@ -23,7 +23,7 @@ Next departures for your regular journeys in Norway, with the direction picked a
 
 ## Description
 
-(about 1,500 of 1,600 characters)
+(just under the 1,600 character limit)
 
 ```
 Glance at your wrist, see your next train, and see which way it's going.
@@ -34,6 +34,9 @@ Each departure shows:
 • The realtime departure time and a countdown in minutes
 • The line (R21, RE20, bus 31, ...)
 • The boarding track and the arrival track ("Spor 12 > 1"), so you can choose between two trains leaving at nearly the same time
+• How full the train is, when Entur has the data
+
+Tracks you prefer are shown in a box.
 
 Per-journey options:
 • Big text: the countdown is huge and the track is bold, so you can read it at a glance while walking or cycling
@@ -41,13 +44,22 @@ Per-journey options:
 
 Works for trains, metro, trams, buses and ferries anywhere in Norway. In settings, type a stop name like "Nydalen" or "Bergen stasjon", or paste an NSR:StopPlace id.
 
-Boards are fetched in the background as soon as the app opens, so they're usually ready before you pick a journey.
+Boards are fetched as soon as the app opens, so they're usually ready before you pick a journey.
 
 Privacy: your location is only used on your phone to decide the direction. It's never sent anywhere. Entur only receives the stops you set up.
 
 Unofficial app, not made or endorsed by Entur. Departure data comes from Entur's open APIs (NLOD licence).
 
 Built for Pebble Time 2.
+```
+
+## Release notes (1.3.0)
+
+```
+• See how full each train is: a small gauge from one green block (plenty of seats) to four red ones (full), when Entur has the data
+• Preferred tracks: tracks you'd rather use are shown in a box. The default is Oslo S 13–19; change it in settings
+• The app closes by itself after a minute with no button pressed
+• Fixed stop search: "Ski" could find Skien stasjon. If a journey shows the wrong stop, open settings and save again
 ```
 
 ## Release notes (1.2.0)
@@ -88,14 +100,14 @@ entur, train, tog, departures, avganger, ruter, vy, norway, norge, oslo, public 
 | Small icon | `../icon_80x80.png` | 80×80 |
 | Marketing banner | `banner_720x320.png` | 720×320 |
 | Screenshot 1: journeys | `screenshots/emery_1-journeys.png` | 200×228 |
-| Screenshot 2: departure board with bikes | `screenshots/emery_2-board.png` | 200×228 |
+| Screenshot 2: departure board with bikes, capacity and preferred tracks | `screenshots/emery_2-board.png` | 200×228 |
 | Screenshot 3: big-text board | `screenshots/emery_3-big-text.png` | 200×228 |
 | Screenshot 4: another journey | `screenshots/emery_4-auto-direction.png` | 200×228 |
 
 `python3 store/make_assets.py` regenerates the icons and banner. The banner
 uses screenshots 2 and 3.
 
-The screenshots were taken from the emery emulator on **SDK 4.33.1** against live
+The screenshots were taken from the emery emulator on **SDK 4.44** against live
 Entur data, with demo journeys and a location fixed at Oslo S. The older
 SDK 4.9.77 emulator firmware has no `→` glyph and draws it as a box. To retake
 them, temporarily set `DEFAULT_JOURNEYS` and `lastLoc` in `src/pkjs/index.js`,
