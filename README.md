@@ -32,6 +32,10 @@ Built for **Pebble Time 2 (emery)**.
 - **How full the train is** — a small gauge on each departure, from one green
   block (plenty of seats) to four red ones (full), straight from Entur's
   occupancy data. See [Capacity](#capacity).
+- **Preferred tracks** — tracks you would rather use at a station are drawn in a
+  box, `Spor [16] > 1`, for boarding and arrival alike. The default is Oslo S
+  tracks 13–19, which you can reach from the street without going through the
+  station. See [Preferred tracks](#preferred-tracks).
 - **Phone-configurable** via a Clay settings page — no rebuild to change journeys.
 
 ## How it works
@@ -159,6 +163,35 @@ Departures with `noData` show no gauge. The number of filled blocks carries the
 level on its own, so it also reads on the highlighted row. The colours are the
 most saturated ones in the palette, since the Time 2 screen mutes them. In big
 text mode the gauge sits next to the clock time on the third line.
+
+## Preferred tracks
+
+![preferred tracks](docs/screenshot-preferred-tracks.png) ![preferred tracks, big text](docs/screenshot-preferred-tracks-big.png)
+
+Some tracks are simply better to use than others. At Oslo S, tracks 13–19 can be
+reached from outside, so with a bike you never have to go into the station
+building. When two trains leave close together, the one from a preferred track
+is the one to take.
+
+The **Preferred tracks** setting lists them per station:
+
+```
+Oslo S: 13-19; Ski stasjon: 1, 2
+```
+
+- One entry per station, `Station: tracks`, separated by `;`.
+- The station is the name shown in the board's header (`Ski stasjon`, not `Ski`),
+  case-insensitive, or an `NSR:StopPlace:…` id if the name is ambiguous.
+- Tracks are Entur quay codes: numbers, ranges like `13-19`, or letters for bus
+  platforms (`A, B`).
+- It applies to both ends: a preferred boarding track at the origin and a
+  preferred arrival track at the destination are both boxed.
+- Empty the field to turn it off.
+
+The phone sends a preferred track in brackets (`Spor [16] > 1`), and the watch
+draws it as an inverted box, white on the highlighted row. Since the watch
+draws the subtitle itself to do this, it uses the same font and position as
+the system menu cell, checked pixel for pixel in the emulator.
 
 ## Navigation
 

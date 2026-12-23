@@ -19,6 +19,8 @@
  *   1 = departures : JOURNEY_INDEX + PAYLOAD = "header\nHH:MM\tLINE\tETA\tTRACK\tBIKE\tOCC\n..."
  *                    BIKE = "1" when the train is easy to take a bike on
  *                    (step-free, roomy entrance) — drawn as a bike symbol.
+ *                    TRACK may hold quay codes in brackets, "Spor [13] > 2":
+ *                    tracks the user prefers at that station, drawn boxed.
  *                    OCC = how full it is where you board, "0" (no data) or
  *                    "1" (plenty of room) .. "4" (full) — drawn as a gauge,
  *                    green to red.
@@ -51,7 +53,7 @@
 #define TIME_LEN     8
 #define LINE_LEN    12
 #define ETA_LEN     16
-#define TRACK_LEN   24   // "Spor 3 > 18" (boarding track > arrival track)
+#define TRACK_LEN   24   // "Spor [13] > 18" (boarding > arrival, [] = preferred)
 #define SUB_LEN     (ETA_LEN + TRACK_LEN + 6)
 #define ERR_LEN     64
 
@@ -425,6 +427,15 @@ static void draw_bike(GContext *ctx, GPoint o, int half, GColor color) {
     graphics_context_set_stroke_width(ctx, 1);
 }
 
+// Where the basic cell puts its subtitle, and where a box sits around a word
+// in each font (the fonts carry space above the glyphs). Measured on emery.
+#define SUB_X       10
+#define SUB_Y       25
+#define BOX_TOP_24  7
+#define BOX_H_24    19
+#define BOX_TOP_28  8
+#define BOX_H_28    23
+
 static GColor cell_text_color(const Layer *cell) {
     return menu_cell_layer_is_highlighted(cell) ? GColorWhite : GColorBlack;
 }
@@ -465,6 +476,53 @@ static void draw_occupancy(GContext *ctx, GPoint o, int seg_w, int seg_h,
     }
 }
 
+// Text with preferred tracks: plain words are drawn as-is, a "[13]" word as
+// an inverted box around "13" so it stands out at a glance. Words are laid out
+// one by one because the system text renderer cannot mix styles in one call.
+// Anything past the right edge of `box` is dropped rather than wrapped.
+static int text_width(const char *s, GFont font) {
+    return graphics_text_layout_get_content_size(s, font, GRect(0, 0, 400, 60),
+        GTextOverflowModeFill, GTextAlignmentLeft).w;
+}
+
+static void draw_track_text(GContext *ctx, const char *text, GFont font,
+                            GRect box, int box_top, int box_h,
+                            GColor fg, GColor bg) {
+    int space_w = text_width("x x", font) - text_width("xx", font);
+    int x = box.origin.x;
+    int right = box.origin.x + box.size.w;
+    const char *p = text;
+    char word[TRACK_LEN + SUB_LEN];
+    while (*p) {
+        while (*p == ' ') { x += space_w; p++; }
+        if (!*p) break;
+        const char *e = strchr(p, ' ');
+        int len = e ? (int)(e - p) : (int)strlen(p);
+        bool boxed = len > 2 && p[0] == '[' && p[len - 1] == ']';
+        if (boxed) copy_field(word, sizeof(word), p + 1, len - 2);
+        else       copy_field(word, sizeof(word), p, len);
+        p += len;
+
+        int w = text_width(word, font);
+        int pad = boxed ? 3 : 0;
+        if (x + w + 2 * pad > right) break;
+        if (boxed) {
+            graphics_context_set_fill_color(ctx, fg);
+            graphics_fill_rect(ctx, GRect(x, box.origin.y + box_top, w + 2 * pad, box_h),
+                               2, GCornersAll);
+        }
+        graphics_context_set_text_color(ctx, boxed ? bg : fg);
+        graphics_draw_text(ctx, word, font,
+            GRect(x + pad, box.origin.y, w + 2, box.size.h),
+            GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+        x += w + 2 * pad;
+    }
+}
+
+static GColor cell_bg_color(const Layer *cell) {
+    return menu_cell_layer_is_highlighted(cell) ? GColorBlack : GColorWhite;
+}
+
 // Large layout: the countdown fills the row, the track sits under it in bold,
 // and the clock time + line code drop to a small third line. Everything you
 // need to decide at a glance is in the top two lines.
@@ -483,10 +541,11 @@ static void detail_draw_big_row(GContext *ctx, const Layer *cell, int i) {
         draw_bike(ctx, GPoint(b.size.w - BIKE_W * 3 / 2 - 6, b.origin.y + 8), 3, fg);
     }
 
-    graphics_draw_text(ctx, s_dep_track[i],
+    draw_track_text(ctx, s_dep_track[i],
         fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD),
-        GRect(4, b.origin.y + 34, b.size.w - 8, 32),
-        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+        GRect(4, b.origin.y + 34, b.size.w - 8, 32), BOX_TOP_28, BOX_H_28,
+        fg, cell_bg_color(cell));
+    graphics_context_set_text_color(ctx, fg);
 
     // Clock + line code are short, so the gauge sits at the right of this line.
     graphics_draw_text(ctx, s_dep_row[i],
@@ -533,8 +592,14 @@ static void detail_draw_row(GContext *ctx, const Layer *cell,
         detail_draw_big_row(ctx, cell, i);
         return;
     }
-    menu_cell_basic_draw(ctx, cell, s_dep_row[i], s_dep_sub[i], NULL);
+    // The basic cell draws the title; a blank subtitle keeps the title where it
+    // always was, and the subtitle is drawn here so a preferred track can be
+    // boxed.
+    menu_cell_basic_draw(ctx, cell, s_dep_row[i], " ", NULL);
     GRect b = layer_get_bounds(cell);
+    draw_track_text(ctx, s_dep_sub[i], fonts_get_system_font(FONT_KEY_GOTHIC_24),
+        GRect(SUB_X, b.origin.y + SUB_Y, b.size.w - SUB_X - 4, 28), BOX_TOP_24, BOX_H_24,
+        cell_text_color(cell), cell_bg_color(cell));
     int right = b.size.w - 6;
     if (s_dep_bike[i]) {
         draw_bike(ctx, GPoint(right - BIKE_W, b.origin.y + 8), 2,
