@@ -1,7 +1,7 @@
 {
   "name": "entur-departures",
   "author": "Peter",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "license": "Unlicense",
   "keywords": [
     "pebble-app"
@@ -14,6 +14,7 @@
     "displayName": "Entur Departures",
     "uuid": "8b16cca5-42c3-4df4-ae2d-4029868babb5",
     "sdkVersion": "3",
+    "manifestVersion": 1,
     "enableMultiJS": true,
     "targetPlatforms": [
       "emery"

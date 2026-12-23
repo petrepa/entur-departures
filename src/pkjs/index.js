@@ -324,6 +324,18 @@ function pickDirection(journey, loc) {
 // Resolving stop names -> {id, name, lat, lon}
 // ---------------------------------------------------------------------------
 
+// The geocoder ranks by prefix, so "Ski" can put "Skien stasjon" ahead of "Ski
+// stasjon". Take the first hit whose name starts with the text as whole words,
+// else the geocoder's own top hit.
+function bestFeature(features, text) {
+  var want = text.toLowerCase();
+  for (var i = 0; i < features.length; i++) {
+    var name = (features[i].properties.name || '').toLowerCase();
+    if (name === want || name.indexOf(want + ' ') === 0) return features[i];
+  }
+  return features[0];
+}
+
 function resolvePlace(text, cb) { // cb(err, place)
   text = (text || '').trim();
   if (!text) { cb('empty'); return; }
@@ -338,13 +350,13 @@ function resolvePlace(text, cb) { // cb(err, place)
     return;
   }
 
-  var url = GEOCODER_URL + '?size=1&layers=venue&lang=no&text=' +
+  var url = GEOCODER_URL + '?size=10&layers=venue&lang=no&text=' +
             encodeURIComponent(text);
   httpGet(url, function (resp) {
     var j;
     try { j = JSON.parse(resp); } catch (e) { cb('bad json'); return; }
     if (!j.features || !j.features.length) { cb('no stop: ' + text); return; }
-    var f = j.features[0];
+    var f = bestFeature(j.features, text);
     cb(null, {
       id: f.properties.id,
       name: f.properties.name || f.properties.label,
