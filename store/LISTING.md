@@ -6,7 +6,8 @@ the first time an app is created; the long description, banner and extra
 screenshots go in through the web dashboard. The name, category and icons can be
 changed there later.
 
-**Published** 2026-09-26 as v1.1.0: https://apps.rePebble.com/ff1cf685b5ef4dc78a2a840f
+**Published** 2026-09-26 as v1.1.0, latest v1.3.0 on 2026-12-24:
+https://apps.rePebble.com/ff1cf685b5ef4dc78a2a840f
 (the banner still needs uploading in the dashboard).
 
 ## App name
